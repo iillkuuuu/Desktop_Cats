@@ -5,9 +5,12 @@
 #include "SkinNinja.h"
 #include "SkinRealistic.h"
 #include "SkinAstro.h"
+#include "SkinWizard.h"
+#include "SkinPirate.h"
 #include <vector>
 #include <string>
 #include <random>
+#include <algorithm>
 
 struct ColorRGB
 {
@@ -17,9 +20,7 @@ struct ColorRGB
 struct CatPalette
 {
     std::string name;
-    ColorRGB body;
-    ColorRGB accent;
-    ColorRGB eyes;
+    ColorRGB body, accent, eyes;
 };
 
 struct CatSkinSet
@@ -39,188 +40,57 @@ struct CatSkinSet
 namespace CatSprites
 {
     const Sprite ClassicIdle = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBB...",
-        "..BBBBBWWBBBBB..",
-        ".BBBBBBWWBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        "..WW..BBBB..WW..",
-        "..WW..BBBB..WW.."};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBBBBBBBBBBBBB.", ".BBYYBBBBBBYYBB.", ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.",
+        "..BBBBBBBBBBBB..", "...BBBBWWBBBB...", "..BBBBBWWBBBBB..", ".BBBBBBWWBBBBBB.",
+        ".BBBBBBBBBBBBBB.", ".BBBBBBBBBBBBBB.", "..WW..BBBB..WW..", "..WW..BBBB..WW.."};
     const Sprite ClassicWalk = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBB...",
-        "..BBBBBWWBBBBB..",
-        ".BBBBBBWWBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        ".WW....BB....WW.",
-        "................"};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBBBBBBBBBBBBB.", ".BBYYBBBBBBYYBB.", ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.",
+        "..BBBBBBBBBBBB..", "...BBBBWWBBBB...", "..BBBBBWWBBBBB..", ".BBBBBBWWBBBBBB.",
+        ".BBBBBBBBBBBBBB.", "..BBBBBBBBBBBB..", ".WW....BB....WW.", "................"};
     const Sprite ClassicBlink = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBB...",
-        "..BBBBBWWBBBBB..",
-        ".BBBBBBWWBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        "..WW..BBBB..WW..",
-        "..WW..BBBB..WW.."};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBBBBBBBBBBBBB.", ".BBBBBBBBBBBBBB.", ".BBBBBBBBBBBBBB.", ".BBBBBBPPBBBBBB.",
+        "..BBBBBBBBBBBB..", "...BBBBWWBBBB...", "..BBBBBWWBBBBB..", ".BBBBBBWWBBBBBB.",
+        ".BBBBBBBBBBBBBB.", ".BBBBBBBBBBBBBB.", "..WW..BBBB..WW..", "..WW..BBBB..WW.."};
     const Sprite ClassicJump = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBB...",
-        "..BBBBBWWBBBBB..",
-        ".BBBBBBWWBBBBBB.",
-        ".BBBBBBBBBBBBBB.",
-        "..WW.BBBBBB.WW..",
-        "..WW..BBBB..WW..",
-        "................",
-        "................"};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBYYBBBBBBYYBB.", ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.", "..BBBBBBBBBBBB..",
+        "...BBBBWWBBBB...", "..BBBBBWWBBBBB..", ".BBBBBBWWBBBBBB.", ".BBBBBBBBBBBBBB.",
+        "..WW.BBBBBB.WW..", "..WW..BBBB..WW..", "................", "................"};
     const Sprite ClassicFall = {
-        "................",
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBB...",
-        ".WWBBBBWWBBBBWW.",
-        ".WWBBBBWWBBBBWW.",
-        ".BBBBBBBBBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        ".WW..........WW.",
-        ".WW..........WW."};
-
+        "................", "..B..........B..", ".BPB........BPB.", ".BBB........BBB.",
+        ".BBBBBBBBBBBBBB.", ".BBYYBBBBBBYYBB.", ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.",
+        "..BBBBBBBBBBBB..", "...BBBBWWBBBB...", ".WWBBBBWWBBBBWW.", ".WWBBBBWWBBBBWW.",
+        ".BBBBBBBBBBBBBB.", "..BBBBBBBBBBBB..", ".WW..........WW.", ".WW..........WW."};
     const Sprite ClassicClimb1 = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        ".WWBBBBWWBBBB...",
-        ".WWBBBBWWBBBBB..",
-        "..BBBBBWWBBBBWW.",
-        "..BBBBBBBBBBBWW.",
-        "..BBBBBBBBBBBB..",
-        "...BBBB..BBBB...",
-        "..WW........WW..",
-        "................",
-        "................"};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.", "..BBBBBBBBBBBB..", ".WWBBBBWWBBBB...",
+        ".WWBBBBWWBBBBB..", "..BBBBBWWBBBBWW.", "..BBBBBBBBBBBWW.", "..BBBBBBBBBBBB..",
+        "...BBBB..BBBB...", "..WW........WW..", "................", "................"};
     const Sprite ClassicClimb2 = {
-        "..B..........B..",
-        ".BPB........BPB.",
-        ".BBB........BBB.",
-        ".BBBBBBBBBBBBBB.",
-        ".BBYYBBBBBBYYBB.",
-        ".BBBBBBPPBBBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...BBBBWWBBBBWW.",
-        "..BBBBBWWBBBBWW.",
-        ".WWBBBBWWBBBBB..",
-        ".WWBBBBBBBBBBB..",
-        "..BBBBBBBBBBBB..",
-        "...BBBB..BBBB...",
-        "....WW....WW....",
-        "................",
-        "................"};
-
+        "..B..........B..", ".BPB........BPB.", ".BBB........BBB.", ".BBBBBBBBBBBBBB.",
+        ".BBYYBBBBBBYYBB.", ".BBBBBBPPBBBBBB.", "..BBBBBBBBBBBB..", "...BBBBWWBBBBWW.",
+        "..BBBBBWWBBBBWW.", ".WWBBBBWWBBBBB..", ".WWBBBBBBBBBBB..", "..BBBBBBBBBBBB..",
+        "...BBBB..BBBB...", "....WW....WW....", "................", "................"};
     const Sprite ClassicGrabbed = {
-        "....B......B....",
-        "...BPB....BPB...",
-        "...BBB....BBB...",
-        "..BBBBBBBBBBBB..",
-        "..BBBBBBBBBBBB..",
-        "..BBYYBBBBYYBB..",
-        "..BBBBBBBBBBBB..",
-        "...BBBBPPBBBB...",
-        "....BBBBBBBB....",
-        "....BBBBWWBB....",
-        "...BBBBBBWWBB...",
-        "...BBBBBBWWBB...",
-        "....BBBBBBBB....",
-        ".....WW..WW.....",
-        ".....WW..WW.....",
-        "................"};
-
+        "....B......B....", "...BPB....BPB...", "...BBB....BBB...", "..BBBBBBBBBBBB..",
+        "..BBBBBBBBBBBB..", "..BBYYBBBBYYBB..", "..BBBBBBBBBBBB..", "...BBBBPPBBBB...",
+        "....BBBBBBBB....", "....BBBBWWBB....", "...BBBBBBWWBB...", "...BBBBBBWWBB...",
+        "....BBBBBBBB....", ".....WW..WW.....", ".....WW..WW.....", "................"};
     const Sprite ClassicSleep = {
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "...B......B.....",
-        "..BPB....BPB....",
-        "..BBBBBBBBBBB...",
-        ".BBBBBBBBBBBBB..",
-        ".BBBBBBPPBBBBBB.",
-        ".BBBBBBBBWWBBBB.",
-        ".BBBBBBBBWWBBBB.",
-        "..BBBBBBBBBBBB..",
-        "...WWWWWWWWWW..."};
-
+        "................", "................", "................", "................",
+        "................", "................", "................", "...B......B.....",
+        "..BPB....BPB....", "..BBBBBBBBBBB...", ".BBBBBBBBBBBBB..", ".BBBBBBPPBBBBBB.",
+        ".BBBBBBBBWWBBBB.", ".BBBBBBBBWWBBBB.", "..BBBBBBBBBBBB..", "...WWWWWWWWWW..."};
     const Sprite YarnBall = {
-        "..RRRR..",
-        ".RRRRRR.",
-        "RRDRRDRR",
-        "RRRRDRRR",
-        "RRRDRRRR",
-        "RRDRRDRR",
-        ".RRRRRR.",
-        "..RRRR.."};
-
+        "..RRRR..", ".RRRRRR.", "RRDRRDRR", "RRRRDRRR", "RRRDRRRR", "RRDRRDRR", ".RRRRRR.", "..RRRR.."};
     const Sprite Heart = {
-        ".RR.RR.",
-        "RRRRRRR",
-        "RRRRRRR",
-        ".RRRRR.",
-        "..RRR..",
-        "...R..."};
+        ".RR.RR.", "RRRRRRR", "RRRRRRR", ".RRRRR.", "..RRR..", "...R..."};
 }
 
-// Возвращает один из 4 наборов скинов по индексу (0..3)
-inline const CatSkinSet &getSkinSet(int index)
+inline const std::vector<CatSkinSet> &getAllSkinSets()
 {
     static const std::vector<CatSkinSet> sets = {
         {"Classic", &CatSprites::ClassicIdle, &CatSprites::ClassicWalk, &CatSprites::ClassicBlink, &CatSprites::ClassicJump, &CatSprites::ClassicFall, &CatSprites::ClassicClimb1, &CatSprites::ClassicClimb2, &CatSprites::ClassicGrabbed, &CatSprites::ClassicSleep},
@@ -228,7 +98,20 @@ inline const CatSkinSet &getSkinSet(int index)
         {"Cyber", &SkinCyber::Idle, &SkinCyber::Walk, &SkinCyber::Blink, &SkinCyber::Jump, &SkinCyber::Fall, &SkinCyber::Climb1, &SkinCyber::Climb2, &SkinCyber::Grabbed, &SkinCyber::Sleep},
         {"Ninja", &SkinNinja::Idle, &SkinNinja::Walk, &SkinNinja::Blink, &SkinNinja::Jump, &SkinNinja::Fall, &SkinNinja::Climb1, &SkinNinja::Climb2, &SkinNinja::Grabbed, &SkinNinja::Sleep},
         {"Realism", &SkinRealistic::Idle, &SkinRealistic::Walk, &SkinRealistic::Blink, &SkinRealistic::Jump, &SkinRealistic::Fall, &SkinRealistic::Climb1, &SkinRealistic::Climb2, &SkinRealistic::Grabbed, &SkinRealistic::Sleep},
-        {"Astro", &SkinAstro::Idle, &SkinAstro::Walk, &SkinAstro::Blink, &SkinAstro::Jump, &SkinAstro::Fall, &SkinAstro::Climb1, &SkinAstro::Climb2, &SkinAstro::Grabbed, &SkinAstro::Sleep}};
+        {"Astro", &SkinAstro::Idle, &SkinAstro::Walk, &SkinAstro::Blink, &SkinAstro::Jump, &SkinAstro::Fall, &SkinAstro::Climb1, &SkinAstro::Climb2, &SkinAstro::Grabbed, &SkinAstro::Sleep},
+        {"Wizard", &SkinWizard::Idle, &SkinWizard::Walk, &SkinWizard::Blink, &SkinWizard::Jump, &SkinWizard::Fall, &SkinWizard::Climb1, &SkinWizard::Climb2, &SkinWizard::Grabbed, &SkinWizard::Sleep},
+        {"Pirate", &SkinPirate::Idle, &SkinPirate::Walk, &SkinPirate::Blink, &SkinPirate::Jump, &SkinPirate::Fall, &SkinPirate::Climb1, &SkinPirate::Climb2, &SkinPirate::Grabbed, &SkinPirate::Sleep}};
+    return sets;
+}
+
+inline int getSkinCount()
+{
+    return (int)getAllSkinSets().size();
+}
+
+inline const CatSkinSet &getSkinSet(int index)
+{
+    const auto &sets = getAllSkinSets();
     int safeIdx = ((index % (int)sets.size()) + (int)sets.size()) % (int)sets.size();
     return sets[safeIdx];
 }
@@ -303,19 +186,19 @@ inline void drawCatSprite(GhostOverlay &screen, int startX, int startY, int scal
                 r = 255;
                 g = 215;
                 b = 40;
-            } // Золото короны
+            }
             else if (c == 'L')
             {
                 r = 60;
                 g = 235;
                 b = 255;
-            } // Неон очков / камень в короне
+            }
             else if (c == 'C')
             {
                 r = 30;
                 g = 35;
                 b = 45;
-            } // Оправа кибер-очков
+            }
             else if (c == 'S')
             {
                 r = (uint8_t)(pal.body.r * 0.65f);
@@ -334,6 +217,18 @@ inline void drawCatSprite(GhostOverlay &screen, int startX, int startY, int scal
                 g = 20;
                 b = 25;
             }
+            else if (c == 'M')
+            {
+                r = 135;
+                g = 60;
+                b = 220;
+            } // Фиолетовая шляпа волшебника
+            else if (c == 'E')
+            {
+                r = 25;
+                g = 25;
+                b = 32;
+            } // Пиратская треуголка и повязка
 
             screen.drawRect(startX + x * scale, startY + y * scale, scale, scale, r, g, b, true, alpha);
         }

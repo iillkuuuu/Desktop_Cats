@@ -105,7 +105,7 @@ AppConfig loadConfig()
             cfg.catAlpha = std::max(25, std::min(255, cfg.catAlpha));
             cfg.showHud = (hudFlag != 0);
             cfg.allowSurfaceClimb = (surfFlag != 0);
-            cfg.skinIndex = std::max(0, std::min(5, cfg.skinIndex));
+            cfg.skinIndex = std::max(0, std::min(getSkinCount() - 1, cfg.skinIndex));
         }
     }
     return cfg;
@@ -368,7 +368,7 @@ int main()
             }
             else if (cmd == ID_TRAY_SKIN)
             {
-                currentSkinIdx = (currentSkinIdx + 1) % 6;
+                currentSkinIdx = (currentSkinIdx + 1) % getSkinCount();
                 cfg.skinIndex = currentSkinIdx;
                 saveConfig(cfg);
             }
@@ -476,7 +476,7 @@ int main()
         bool skinNow = ctrlAltA && (screen.isKeyDown('5') || screen.isKeyDown(VK_NUMPAD5));
         if (skinNow && !skinTrig)
         {
-            currentSkinIdx = (currentSkinIdx + 1) % 6;
+            currentSkinIdx = (currentSkinIdx + 1) % getSkinCount();
             cfg.skinIndex = currentSkinIdx;
             saveConfig(cfg);
             skinTrig = true;

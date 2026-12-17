@@ -1,6 +1,5 @@
 #pragma once
 #include <windows.h>
-#include <urlmon.h>
 #include <wininet.h>
 #include <string>
 #include <vector>
@@ -9,39 +8,117 @@
 #include <cstdio>
 #include <algorithm>
 
-// Впишите сюда прямую RAW-ссылку на папку вашего репозитория на GitHub:
 const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
-const std::string CURRENT_VERSION = "1.1";
+const std::string CURRENT_VERSION = "1.2";
 
 namespace AppSystem
 {
 
-    // Разбивает строку версии ("v1.2.10") на числа [1, 2, 10]
-    inline std::vector<int> parseVersion(std::string ver)
+    // Скачивает текст по URL напрямую без кэша Windows и проверяет HTTP 200
+    inline bool downloadTextNoCache(const std::string &url, std::string &outData)
+    {
+        outData.clear();
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.1", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        if (!hInet)
+            return false;
+
+        DWORD flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_PRAGMA_NOCACHE | INTERNET_FLAG_SECURE;
+        HINTERNET hUrl = InternetOpenUrlA(hInet, url.c_str(), NULL, 0, flags, 0);
+        if (!hUrl)
+        {
+            InternetCloseHandle(hInet);
+            return false;
+        }
+
+        DWORD statusCode = 0, statusSize = sizeof(statusCode);
+        HttpQueryInfoA(hUrl, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusSize, NULL);
+        if (statusCode != 200)
+        {
+            InternetCloseHandle(hUrl);
+            InternetCloseHandle(hInet);
+            return false;
+        }
+
+        char buf[1024];
+        DWORD bytesRead = 0;
+        while (InternetReadFile(hUrl, buf, sizeof(buf), &bytesRead) && bytesRead > 0)
+        {
+            outData.append(buf, bytesRead);
+        }
+
+        InternetCloseHandle(hUrl);
+        InternetCloseHandle(hInet);
+        return !outData.empty();
+    }
+
+    // Скачивает бинарный файл (.exe) по URL напрямую без кэша
+    inline bool downloadFileNoCache(const std::string &url, const std::string &savePath)
+    {
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.1", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        if (!hInet)
+            return false;
+
+        DWORD flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_PRAGMA_NOCACHE | INTERNET_FLAG_SECURE;
+        HINTERNET hUrl = InternetOpenUrlA(hInet, url.c_str(), NULL, 0, flags, 0);
+        if (!hUrl)
+        {
+            InternetCloseHandle(hInet);
+            return false;
+        }
+
+        DWORD statusCode = 0, statusSize = sizeof(statusCode);
+        HttpQueryInfoA(hUrl, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusSize, NULL);
+        if (statusCode != 200)
+        {
+            InternetCloseHandle(hUrl);
+            InternetCloseHandle(hInet);
+            return false;
+        }
+
+        std::ofstream out(savePath, std::ios::binary);
+        if (!out.is_open())
+        {
+            InternetCloseHandle(hUrl);
+            InternetCloseHandle(hInet);
+            return false;
+        }
+
+        char buf[8192];
+        DWORD bytesRead = 0;
+        DWORD totalBytes = 0;
+        while (InternetReadFile(hUrl, buf, sizeof(buf), &bytesRead) && bytesRead > 0)
+        {
+            out.write(buf, bytesRead);
+            totalBytes += bytesRead;
+        }
+        out.close();
+
+        InternetCloseHandle(hUrl);
+        InternetCloseHandle(hInet);
+        return totalBytes > 10000; // Защита от скачивания пустого или битого файла
+    }
+
+    inline std::string cleanVersionString(std::string ver)
+    {
+        // Оставляем только цифры и точки (убирает BOM, пробелы, UTF-16 нули и букву v)
+        ver.erase(std::remove_if(ver.begin(), ver.end(), [](unsigned char c)
+                                 { return !(c >= '0' && c <= '9') && c != '.'; }),
+                  ver.end());
+        return ver;
+    }
+
+    inline std::vector<int> parseVersion(const std::string &ver)
     {
         std::vector<int> parts;
-        // Убираем BOM, пробелы, переносы строк и префикс 'v'/'V'
-        ver.erase(std::remove_if(ver.begin(), ver.end(), [](unsigned char c)
-                                 { return c == '\r' || c == '\n' || c == ' ' || c == '\t' || c == 'v' || c == 'V' || c > 127; }),
-                  ver.end());
-
-        std::stringstream ss(ver);
+        std::stringstream ss(cleanVersionString(ver));
         std::string item;
         while (std::getline(ss, item, '.'))
         {
-            try
-            {
-                parts.push_back(item.empty() ? 0 : std::stoi(item));
-            }
-            catch (...)
-            {
-                parts.push_back(0);
-            }
+            parts.push_back(item.empty() ? 0 : std::stoi(item));
         }
         return parts;
     }
 
-    // Возвращает true ТОЛЬКО если remote строго больше local
     inline bool isNewerVersion(const std::string &remote, const std::string &local)
     {
         std::vector<int> r = parseVersion(remote);
@@ -60,7 +137,7 @@ namespace AppSystem
             if (r[i] < l[i])
                 return false;
         }
-        return false; // Версии равны
+        return false;
     }
 
     inline void setAutoStart(bool enable)
@@ -96,9 +173,7 @@ namespace AppSystem
         if (RegOpenKeyExA(HKEY_CURRENT_USER, runPath, 0, KEY_QUERY_VALUE, &hKey) == ERROR_SUCCESS)
         {
             if (RegQueryValueExA(hKey, appName, NULL, NULL, NULL, NULL) == ERROR_SUCCESS)
-            {
                 exists = true;
-            }
             RegCloseKey(hKey);
         }
         return exists;
@@ -106,47 +181,34 @@ namespace AppSystem
 
     inline bool checkAndInstallUpdate(bool silent = true)
     {
-        std::remove("update_tmp.exe"); // Удаляем хвосты от прошлых неудачных попыток
+        std::remove("update_tmp.exe");
 
-        std::string tick = std::to_string(GetTickCount());
-        std::string verUrl = GITHUB_RAW_BASE + "version.txt?t=" + tick;
-        std::string tmpVerFile = "remote_ver.tmp";
-
-        DeleteUrlCacheEntryA(verUrl.c_str());
-        if (URLDownloadToFileA(NULL, verUrl.c_str(), tmpVerFile.c_str(), 0, NULL) != S_OK)
+        std::string rawVer;
+        if (!downloadTextNoCache(GITHUB_RAW_BASE + "version.txt", rawVer))
         {
             if (!silent)
-                MessageBoxA(NULL, "Не удалось подключиться к GitHub.", "Desktop Cats", MB_ICONWARNING);
+                MessageBoxW(NULL, L"Не удалось получить version.txt с GitHub (проверьте интернет или наличие файла в папке app/).", L"Desktop Cats", MB_ICONWARNING);
             return false;
         }
 
-        std::string remoteVer;
-        std::ifstream in(tmpVerFile);
-        if (in.is_open())
-        {
-            std::getline(in, remoteVer);
-            in.close();
-        }
-        std::remove(tmpVerFile.c_str());
-
-        // Обновляем ТОЛЬКО если версия на GitHub строго выше локальной
-        if (!isNewerVersion(remoteVer, CURRENT_VERSION))
+        std::string cleanRemote = cleanVersionString(rawVer);
+        if (!isNewerVersion(cleanRemote, CURRENT_VERSION))
         {
             if (!silent)
             {
-                MessageBoxA(NULL, ("Обновлений нет. У вас актуальная версия (" + CURRENT_VERSION + ").").c_str(), "Desktop Cats", MB_ICONINFORMATION);
+                std::wstring wCur(CURRENT_VERSION.begin(), CURRENT_VERSION.end());
+                std::wstring wRem(cleanRemote.begin(), cleanRemote.end());
+                std::wstring msg = L"Обновлений нет.\nВаша версия: " + wCur + L"\nВерсия на GitHub: " + (wRem.empty() ? L"пусто" : wRem);
+                MessageBoxW(NULL, msg.c_str(), L"Desktop Cats", MB_ICONINFORMATION);
             }
             return false;
         }
 
-        std::string exeUrl = GITHUB_RAW_BASE + "main.exe?t=" + tick;
         std::string newExeFile = "update_tmp.exe";
-
-        DeleteUrlCacheEntryA(exeUrl.c_str());
-        if (URLDownloadToFileA(NULL, exeUrl.c_str(), newExeFile.c_str(), 0, NULL) != S_OK)
+        if (!downloadFileNoCache(GITHUB_RAW_BASE + "main.exe", newExeFile))
         {
             if (!silent)
-                MessageBoxA(NULL, "Ошибка загрузки новой версии main.exe.", "Desktop Cats", MB_ICONERROR);
+                MessageBoxW(NULL, L"Ошибка загрузки новой версии main.exe из папки app/.", L"Desktop Cats", MB_ICONERROR);
             return false;
         }
 
