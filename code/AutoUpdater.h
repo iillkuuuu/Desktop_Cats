@@ -9,16 +9,15 @@
 #include <algorithm>
 
 const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
-const std::string CURRENT_VERSION = "1.2";
+const std::string CURRENT_VERSION = "1.5";
 
 namespace AppSystem
 {
 
-    // Скачивает текст по URL напрямую без кэша Windows и проверяет HTTP 200
     inline bool downloadTextNoCache(const std::string &url, std::string &outData)
     {
         outData.clear();
-        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.1", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.2", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
         if (!hInet)
             return false;
 
@@ -51,10 +50,9 @@ namespace AppSystem
         return !outData.empty();
     }
 
-    // Скачивает бинарный файл (.exe) по URL напрямую без кэша
     inline bool downloadFileNoCache(const std::string &url, const std::string &savePath)
     {
-        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.1", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.2", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
         if (!hInet)
             return false;
 
@@ -95,12 +93,11 @@ namespace AppSystem
 
         InternetCloseHandle(hUrl);
         InternetCloseHandle(hInet);
-        return totalBytes > 10000; // Защита от скачивания пустого или битого файла
+        return totalBytes > 10000;
     }
 
     inline std::string cleanVersionString(std::string ver)
     {
-        // Оставляем только цифры и точки (убирает BOM, пробелы, UTF-16 нули и букву v)
         ver.erase(std::remove_if(ver.begin(), ver.end(), [](unsigned char c)
                                  { return !(c >= '0' && c <= '9') && c != '.'; }),
                   ver.end());
@@ -187,7 +184,7 @@ namespace AppSystem
         if (!downloadTextNoCache(GITHUB_RAW_BASE + "version.txt", rawVer))
         {
             if (!silent)
-                MessageBoxW(NULL, L"Не удалось получить version.txt с GitHub (проверьте интернет или наличие файла в папке app/).", L"Desktop Cats", MB_ICONWARNING);
+                MessageBoxW(NULL, L"Не удалось получить version.txt с GitHub.", L"Desktop Cats", MB_ICONWARNING);
             return false;
         }
 
@@ -208,7 +205,7 @@ namespace AppSystem
         if (!downloadFileNoCache(GITHUB_RAW_BASE + "main.exe", newExeFile))
         {
             if (!silent)
-                MessageBoxW(NULL, L"Ошибка загрузки новой версии main.exe из папки app/.", L"Desktop Cats", MB_ICONERROR);
+                MessageBoxW(NULL, L"Ошибка загрузки новой версии main.exe.", L"Desktop Cats", MB_ICONERROR);
             return false;
         }
 
@@ -220,14 +217,16 @@ namespace AppSystem
         std::string exeDir = (lastSlash != std::string::npos) ? curExe.substr(0, lastSlash) : ".";
         std::string exeName = (lastSlash != std::string::npos) ? curExe.substr(lastSlash + 1) : "main.exe";
 
-        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" && for /L %i in (1,1,10) do (if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || timeout /t 1 /nobreak >nul)) && start \"\" \"" + exeName + "\"\"";
+        // Используем ping вместо timeout (timeout не работает в фоновом процессе без консоли)
+        // и запускаем обновлённый exe через start с полным путём
+        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" && ping -n 2 127.0.0.1 >nul && for /L %i in (1,1,15) do (if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || ping -n 2 127.0.0.1 >nul)) && start \"\" \"" + exeDir + "\\" + exeName + "\"\"";
 
         STARTUPINFOA si = {sizeof(STARTUPINFOA)};
         si.dwFlags = STARTF_USESHOWWINDOW;
         si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi = {};
 
-        if (CreateProcessA(NULL, (LPSTR)cmd.c_str(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+        if (CreateProcessA(NULL, (LPSTR)cmd.c_str(), NULL, NULL, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, NULL, NULL, &si, &pi))
         {
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);

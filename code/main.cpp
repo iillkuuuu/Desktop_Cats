@@ -1,6 +1,7 @@
 #include "GhostOverlay.h"
 #include "CatSkins.h"
 #include "AutoUpdater.h"
+#include "ScreenEffects.h"
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <fstream>
@@ -23,6 +24,7 @@
 #define ID_TRAY_AUTOSTART 1010
 #define ID_TRAY_UPDATE 1011
 #define ID_TRAY_EXIT 1012
+#define ID_TRAY_EFFECT 1013
 
 struct WindowBox
 {
@@ -242,6 +244,32 @@ int main()
     POINT lastSetMousePos = {-1, -1}, dragStartMouse = {0, 0}, prevMouse = screen.getMousePos();
     YarnList yarns;
 
+    ScreenEffects effects;
+    bool effectTrig = false;
+
+    auto cycleEffect = [&]()
+    {
+        EffectMode nextMode = EffectMode::None;
+        if (effects.getMode() == EffectMode::None)
+        {
+            nextMode = EffectMode::Snow;
+            currentSkinIdx = 8; // Скин Winter (шапочка и шарфик) по умолчанию для снега
+        }
+        else if (effects.getMode() == EffectMode::Snow)
+        {
+            nextMode = EffectMode::Party;
+            currentSkinIdx = 9; // Скин Party (праздничный колпак) по умолчанию для вечеринки
+        }
+        else
+        {
+            nextMode = EffectMode::None;
+            currentSkinIdx = 0; // Возвращаем Classic при выключении эффекта
+        }
+        effects.setMode(nextMode, screen.getWidth(), rng);
+        cfg.skinIndex = currentSkinIdx;
+        saveConfig(cfg);
+    };
+
     auto spawnYarnForIndex = [&](size_t idx) -> Yarn
     {
         Yarn y;
@@ -387,6 +415,8 @@ int main()
                 if (AppSystem::checkAndInstallUpdate(false))
                     break;
             }
+            else if (cmd == ID_TRAY_EFFECT)
+                cycleEffect();
         }
 
         bool ctrlAltA = screen.isKeyDown(VK_CONTROL) && screen.isKeyDown(VK_MENU) && screen.isKeyDown('A');
@@ -498,6 +528,15 @@ int main()
         }
         else
             alphaHoldTimer = 0;
+
+        bool effNow = ctrlAltA && (screen.isKeyDown('6') || screen.isKeyDown(VK_NUMPAD6));
+        if (effNow && !effectTrig)
+        {
+            cycleEffect();
+            effectTrig = true;
+        }
+        if (!effNow)
+            effectTrig = false;
 
         bool upNow = ctrlAltA && screen.isKeyDown(VK_UP);
         if (upNow && !scaleUpTrig && scale < 10)
@@ -1273,6 +1312,12 @@ int main()
         if (!currentClickThrough)
             screen.setClickThrough(false);
         screen.clear();
+
+        if (!isHidden)
+        {
+            effects.updateAndDraw(screen, boxes, cats, catSize, jumpPower, animTimer, (float)(mouse.x - prevMouse.x), rng);
+        }
+
         const CatSkinSet &activeSkin = getSkinSet(currentSkinIdx);
         if (yarnMode && !isHidden)
         {
@@ -1316,7 +1361,7 @@ int main()
         if (!isHidden && showHud)
         {
             std::string m1 = stealCursorMode ? "ON" : "OFF", m2 = yarnMode ? "ON" : "OFF", m3 = autonomousLife ? "ON" : "OFF", m4 = allowSurfaceClimb ? "ON" : "OFF";
-            std::string hud = "[Ctrl+Alt+A] 1:Steal(" + m1 + ") 2:Yarns(" + m2 + ") 3:Auto(" + m3 + ") 4:Claws(" + m4 + ") 5:Skin(" + activeSkin.skinName + ") | Arrows | E:Hide | S:Sit | H:HUD | End:Exit";
+            std::string hud = "[Ctrl+Alt+A] 1:Steal(" + m1 + ") 2:Yarns(" + m2 + ") 3:Auto(" + m3 + ") 4:Claws(" + m4 + ") 5:Skin(" + activeSkin.skinName + ") 6:FX(" + effects.getModeName() + ") | Arrows | E:Hide | S:Sit | H:HUD | End:Exit";
             screen.drawText(15, screen.getHeight() - 75, hud, 210, 215, 230, 14, 190);
         }
         screen.present();

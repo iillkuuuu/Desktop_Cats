@@ -7,6 +7,8 @@
 #include "SkinAstro.h"
 #include "SkinWizard.h"
 #include "SkinPirate.h"
+#include "SkinWinter.h"
+#include "SkinParty.h"
 #include <vector>
 #include <string>
 #include <random>
@@ -100,7 +102,9 @@ inline const std::vector<CatSkinSet> &getAllSkinSets()
         {"Realism", &SkinRealistic::Idle, &SkinRealistic::Walk, &SkinRealistic::Blink, &SkinRealistic::Jump, &SkinRealistic::Fall, &SkinRealistic::Climb1, &SkinRealistic::Climb2, &SkinRealistic::Grabbed, &SkinRealistic::Sleep},
         {"Astro", &SkinAstro::Idle, &SkinAstro::Walk, &SkinAstro::Blink, &SkinAstro::Jump, &SkinAstro::Fall, &SkinAstro::Climb1, &SkinAstro::Climb2, &SkinAstro::Grabbed, &SkinAstro::Sleep},
         {"Wizard", &SkinWizard::Idle, &SkinWizard::Walk, &SkinWizard::Blink, &SkinWizard::Jump, &SkinWizard::Fall, &SkinWizard::Climb1, &SkinWizard::Climb2, &SkinWizard::Grabbed, &SkinWizard::Sleep},
-        {"Pirate", &SkinPirate::Idle, &SkinPirate::Walk, &SkinPirate::Blink, &SkinPirate::Jump, &SkinPirate::Fall, &SkinPirate::Climb1, &SkinPirate::Climb2, &SkinPirate::Grabbed, &SkinPirate::Sleep}};
+        {"Pirate", &SkinPirate::Idle, &SkinPirate::Walk, &SkinPirate::Blink, &SkinPirate::Jump, &SkinPirate::Fall, &SkinPirate::Climb1, &SkinPirate::Climb2, &SkinPirate::Grabbed, &SkinPirate::Sleep},
+        {"Winter", &SkinWinter::Idle, &SkinWinter::Walk, &SkinWinter::Blink, &SkinWinter::Jump, &SkinWinter::Fall, &SkinWinter::Climb1, &SkinWinter::Climb2, &SkinWinter::Grabbed, &SkinWinter::Sleep},
+        {"Party", &SkinParty::Idle, &SkinParty::Walk, &SkinParty::Blink, &SkinParty::Jump, &SkinParty::Fall, &SkinParty::Climb1, &SkinParty::Climb2, &SkinParty::Grabbed, &SkinParty::Sleep}};
     return sets;
 }
 
