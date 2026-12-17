@@ -9,7 +9,7 @@
 #include <algorithm>
 
 const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
-const std::string CURRENT_VERSION = "1.5";
+const std::string CURRENT_VERSION = "1.7";
 
 namespace AppSystem
 {
@@ -17,7 +17,7 @@ namespace AppSystem
     inline bool downloadTextNoCache(const std::string &url, std::string &outData)
     {
         outData.clear();
-        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.2", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.7", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
         if (!hInet)
             return false;
 
@@ -52,7 +52,7 @@ namespace AppSystem
 
     inline bool downloadFileNoCache(const std::string &url, const std::string &savePath)
     {
-        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.2", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.3", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
         if (!hInet)
             return false;
 
@@ -82,8 +82,7 @@ namespace AppSystem
         }
 
         char buf[8192];
-        DWORD bytesRead = 0;
-        DWORD totalBytes = 0;
+        DWORD bytesRead = 0, totalBytes = 0;
         while (InternetReadFile(hUrl, buf, sizeof(buf), &bytesRead) && bytesRead > 0)
         {
             out.write(buf, bytesRead);
@@ -217,9 +216,8 @@ namespace AppSystem
         std::string exeDir = (lastSlash != std::string::npos) ? curExe.substr(0, lastSlash) : ".";
         std::string exeName = (lastSlash != std::string::npos) ? curExe.substr(lastSlash + 1) : "main.exe";
 
-        // Используем ping вместо timeout (timeout не работает в фоновом процессе без консоли)
-        // и запускаем обновлённый exe через start с полным путём
-        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" && ping -n 2 127.0.0.1 >nul && for /L %i in (1,1,15) do (if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || ping -n 2 127.0.0.1 >nul)) && start \"\" \"" + exeDir + "\\" + exeName + "\"\"";
+        // Ждём 2 секунды, заменяем файл (до 15 попыток) и запускаем ровно 1 раз в конце
+        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" & ping -n 3 127.0.0.1 >nul & (for /L %i in (1,1,15) do @if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || ping -n 2 127.0.0.1 >nul)) & start \"\" \"" + exeDir + "\\" + exeName + "\"\"";
 
         STARTUPINFOA si = {sizeof(STARTUPINFOA)};
         si.dwFlags = STARTF_USESHOWWINDOW;

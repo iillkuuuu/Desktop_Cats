@@ -102,7 +102,7 @@ AppConfig loadConfig()
         if (in >> cfg.catCount >> cfg.scale >> cfg.catAlpha >> hudFlag)
         {
             in >> surfFlag >> cfg.skinIndex;
-            cfg.catCount = std::max(1, std::min(10, cfg.catCount));
+            cfg.catCount = std::max(0, std::min(50, cfg.catCount));
             cfg.scale = std::max(2, std::min(10, cfg.scale));
             cfg.catAlpha = std::max(25, std::min(255, cfg.catAlpha));
             cfg.showHud = (hudFlag != 0);
@@ -191,6 +191,21 @@ LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 int main()
 {
     SetProcessDPIAware();
+
+    // Защита от запуска нескольких копий в трее
+    HANDLE hSingleMutex = CreateMutexA(NULL, TRUE, "DesktopCatsSingleInstanceMutex");
+    if (GetLastError() == ERROR_ALREADY_EXISTS)
+    {
+        // Даём 1.5 секунды на случай, если старая копия прямо сейчас закрывается при обновлении
+        Sleep(1500);
+        ReleaseMutex(hSingleMutex);
+        CloseHandle(hSingleMutex);
+        hSingleMutex = CreateMutexA(NULL, TRUE, "DesktopCatsSingleInstanceMutex");
+        if (GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            return 0;
+        }
+    }
 
     char exePath[MAX_PATH];
     GetModuleFileNameA(NULL, exePath, MAX_PATH);
@@ -283,10 +298,11 @@ int main()
 
     auto addOneCat = [&]()
     {
-        if (cats.size() >= 10)
+        if (cats.size() >= 50)
             return;
         Cat newCat;
-        newCat.x = std::max(30.0f, std::min((float)(screen.getWidth() - catSize - 30), cats.back().x - 20.0f));
+        float baseX = cats.empty() ? (screen.getWidth() / 2.0f) : (cats.back().x - 20.0f);
+        newCat.x = std::max(30.0f, std::min((float)(screen.getWidth() - catSize - 30), baseX));
         newCat.y = 60.0f;
         newCat.animOffset = (int)(cats.size() * 17);
         newCat.palette = getRandomNaturalPalette(rng);
@@ -301,7 +317,7 @@ int main()
 
     auto removeOneCat = [&]()
     {
-        if (cats.size() <= 1)
+        if (cats.empty())
             return;
         cats.pop_back();
         if (!yarns.empty())
@@ -1321,10 +1337,12 @@ int main()
         const CatSkinSet &activeSkin = getSkinSet(currentSkinIdx);
         if (yarnMode && !isHidden)
         {
+            CatPalette defaultYarnPal = {"Default", {240, 45, 75}, {255, 255, 255}, {255, 255, 255}};
             for (size_t yi = 0; yi < yarns.size(); ++yi)
             {
                 const Yarn &y = yarns[yi];
-                drawCatSprite(screen, (int)y.x, (int)y.y, std::max(2, y.size / 8), ((int)(y.x / 10) % 2 == 0), CatSprites::YarnBall, cats[yi % cats.size()].palette, 255);
+                const CatPalette &pal = cats.empty() ? defaultYarnPal : cats[yi % cats.size()].palette;
+                drawCatSprite(screen, (int)y.x, (int)y.y, std::max(2, y.size / 8), ((int)(y.x / 10) % 2 == 0), CatSprites::YarnBall, pal, 255);
             }
         }
         for (size_t i = 0; i < cats.size(); ++i)
