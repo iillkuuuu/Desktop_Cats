@@ -9,7 +9,7 @@
 #include <algorithm>
 
 const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
-const std::string CURRENT_VERSION = "1.7";
+const std::string CURRENT_VERSION = "2.0";
 
 namespace AppSystem
 {
@@ -52,7 +52,7 @@ namespace AppSystem
 
     inline bool downloadFileNoCache(const std::string &url, const std::string &savePath)
     {
-        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.3", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+        HINTERNET hInet = InternetOpenA("DesktopCatsUpdater/1.7", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
         if (!hInet)
             return false;
 
@@ -178,6 +178,8 @@ namespace AppSystem
     inline bool checkAndInstallUpdate(bool silent = true)
     {
         std::remove("update_tmp.exe");
+        std::remove("update.bat");
+        std::remove("update.vbs");
 
         std::string rawVer;
         if (!downloadTextNoCache(GITHUB_RAW_BASE + "version.txt", rawVer))
@@ -213,18 +215,43 @@ namespace AppSystem
         std::string curExe(curExePath);
 
         size_t lastSlash = curExe.find_last_of("\\/");
-        std::string exeDir = (lastSlash != std::string::npos) ? curExe.substr(0, lastSlash) : ".";
         std::string exeName = (lastSlash != std::string::npos) ? curExe.substr(lastSlash + 1) : "main.exe";
 
-        // Ждём 2 секунды, заменяем файл (до 15 попыток) и запускаем ровно 1 раз в конце
-        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" & ping -n 3 127.0.0.1 >nul & (for /L %i in (1,1,15) do @if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || ping -n 2 127.0.0.1 >nul)) & start \"\" \"" + exeDir + "\\" + exeName + "\"\"";
+        std::ofstream bat("update.bat");
+        if (bat.is_open())
+        {
+            bat << "@echo off\r\n"
+                << "cd /d \"%~dp0\"\r\n"
+                << "ping -n 3 127.0.0.1 >nul\r\n"
+                << "set /a tries=0\r\n"
+                << ":loop\r\n"
+                << "set /a tries+=1\r\n"
+                << "move /y \"" << newExeFile << "\" \"" << exeName << "\" >nul 2>&1\r\n"
+                << "if exist \"" << newExeFile << "\" (\r\n"
+                << "    if %tries% lss 20 (\r\n"
+                << "        ping -n 2 127.0.0.1 >nul\r\n"
+                << "        goto loop\r\n"
+                << "    )\r\n"
+                << ")\r\n"
+                << "start \"\" \"" << exeName << "\"\r\n"
+                << "del \"update.vbs\" >nul 2>&1\r\n"
+                << "del \"%~f0\"\r\n";
+            bat.close();
+        }
+
+        // Обёртка VBScript запускает update.bat с флагом 0 (полностью скрыто, без окна)
+        std::ofstream vbs("update.vbs");
+        if (vbs.is_open())
+        {
+            vbs << "Set WshShell = CreateObject(\"WScript.Shell\")\r\n"
+                << "WshShell.Run \"\"\"update.bat\"\"\", 0, False\r\n";
+            vbs.close();
+        }
 
         STARTUPINFOA si = {sizeof(STARTUPINFOA)};
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi = {};
 
-        if (CreateProcessA(NULL, (LPSTR)cmd.c_str(), NULL, NULL, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, NULL, NULL, &si, &pi))
+        if (CreateProcessA(NULL, (LPSTR) "wscript.exe update.vbs", NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
         {
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
