@@ -3,17 +3,66 @@
 #include <urlmon.h>
 #include <wininet.h>
 #include <string>
+#include <vector>
+#include <sstream>
 #include <fstream>
 #include <cstdio>
+#include <algorithm>
 
 // Впишите сюда прямую RAW-ссылку на папку вашего репозитория на GitHub:
 const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
-const std::string CURRENT_VERSION = "1.0";
+const std::string CURRENT_VERSION = "1.1";
 
 namespace AppSystem
 {
 
-    // Включить или выключить автозапуск вместе с Windows (через реестр текущего пользователя)
+    // Разбивает строку версии ("v1.2.10") на числа [1, 2, 10]
+    inline std::vector<int> parseVersion(std::string ver)
+    {
+        std::vector<int> parts;
+        // Убираем BOM, пробелы, переносы строк и префикс 'v'/'V'
+        ver.erase(std::remove_if(ver.begin(), ver.end(), [](unsigned char c)
+                                 { return c == '\r' || c == '\n' || c == ' ' || c == '\t' || c == 'v' || c == 'V' || c > 127; }),
+                  ver.end());
+
+        std::stringstream ss(ver);
+        std::string item;
+        while (std::getline(ss, item, '.'))
+        {
+            try
+            {
+                parts.push_back(item.empty() ? 0 : std::stoi(item));
+            }
+            catch (...)
+            {
+                parts.push_back(0);
+            }
+        }
+        return parts;
+    }
+
+    // Возвращает true ТОЛЬКО если remote строго больше local
+    inline bool isNewerVersion(const std::string &remote, const std::string &local)
+    {
+        std::vector<int> r = parseVersion(remote);
+        std::vector<int> l = parseVersion(local);
+        if (r.empty())
+            return false;
+
+        size_t maxLen = std::max(r.size(), l.size());
+        r.resize(maxLen, 0);
+        l.resize(maxLen, 0);
+
+        for (size_t i = 0; i < maxLen; ++i)
+        {
+            if (r[i] > l[i])
+                return true;
+            if (r[i] < l[i])
+                return false;
+        }
+        return false; // Версии равны
+    }
+
     inline void setAutoStart(bool enable)
     {
         HKEY hKey;
@@ -37,7 +86,6 @@ namespace AppSystem
         }
     }
 
-    // Проверка, включён ли сейчас автозапуск
     inline bool isAutoStartEnabled()
     {
         HKEY hKey;
@@ -56,10 +104,10 @@ namespace AppSystem
         return exists;
     }
 
-    // Проверка и установка обновления с GitHub Raw (возвращает true, если начат перезапуск)
     inline bool checkAndInstallUpdate(bool silent = true)
     {
-        // Добавляем случайный параметр ?t=..., чтобы Windows не брала старый файл из кэша
+        std::remove("update_tmp.exe"); // Удаляем хвосты от прошлых неудачных попыток
+
         std::string tick = std::to_string(GetTickCount());
         std::string verUrl = GITHUB_RAW_BASE + "version.txt?t=" + tick;
         std::string tmpVerFile = "remote_ver.tmp";
@@ -81,20 +129,16 @@ namespace AppSystem
         }
         std::remove(tmpVerFile.c_str());
 
-        // Убираем лишние пробелы и переносы строк
-        while (!remoteVer.empty() && (remoteVer.back() == '\r' || remoteVer.back() == '\n' || remoteVer.back() == ' '))
-        {
-            remoteVer.pop_back();
-        }
-
-        if (remoteVer.empty() || remoteVer == CURRENT_VERSION)
+        // Обновляем ТОЛЬКО если версия на GitHub строго выше локальной
+        if (!isNewerVersion(remoteVer, CURRENT_VERSION))
         {
             if (!silent)
-                MessageBoxA(NULL, ("У вас актуальная версия (" + CURRENT_VERSION + ").").c_str(), "Desktop Cats", MB_ICONINFORMATION);
+            {
+                MessageBoxA(NULL, ("Обновлений нет. У вас актуальная версия (" + CURRENT_VERSION + ").").c_str(), "Desktop Cats", MB_ICONINFORMATION);
+            }
             return false;
         }
 
-        // Скачиваем новый exe-файл из репозитория
         std::string exeUrl = GITHUB_RAW_BASE + "main.exe?t=" + tick;
         std::string newExeFile = "update_tmp.exe";
 
@@ -106,17 +150,15 @@ namespace AppSystem
             return false;
         }
 
-        // Получаем путь текущего exe и запускаем тихую подмену с перезапуском
         char curExePath[MAX_PATH];
         GetModuleFileNameA(NULL, curExePath, MAX_PATH);
         std::string curExe(curExePath);
 
-        // Меняем рабочую папку на папку с exe, чтобы автозапуск из System32 не терял файлы
         size_t lastSlash = curExe.find_last_of("\\/");
         std::string exeDir = (lastSlash != std::string::npos) ? curExe.substr(0, lastSlash) : ".";
         std::string exeName = (lastSlash != std::string::npos) ? curExe.substr(lastSlash + 1) : "main.exe";
 
-        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" && timeout /t 1 /nobreak >nul && move /y \"" + newExeFile + "\" \"" + exeName + "\" && start \"\" \"" + exeName + "\"\"";
+        std::string cmd = "cmd.exe /c \"cd /d \"" + exeDir + "\" && for /L %i in (1,1,10) do (if exist \"" + newExeFile + "\" (move /y \"" + newExeFile + "\" \"" + exeName + "\" >nul 2>&1 || timeout /t 1 /nobreak >nul)) && start \"\" \"" + exeName + "\"\"";
 
         STARTUPINFOA si = {sizeof(STARTUPINFOA)};
         si.dwFlags = STARTF_USESHOWWINDOW;
@@ -127,7 +169,7 @@ namespace AppSystem
         {
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
-            return true; // Сигнал программе немедленно закрыться для завершения обновления
+            return true;
         }
 
         return false;

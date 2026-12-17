@@ -1,6 +1,6 @@
 #include "GhostOverlay.h"
-#include "AutoUpdater.h"
 #include "CatSkins.h"
+#include "AutoUpdater.h"
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <fstream>
@@ -10,8 +10,6 @@
 #include <algorithm>
 #include <random>
 
-#define ID_TRAY_AUTOSTART 1011
-#define ID_TRAY_UPDATE 1012
 #define WM_TRAYICON (WM_USER + 1)
 #define ID_TRAY_ADD_CAT 1001
 #define ID_TRAY_REM_CAT 1002
@@ -22,7 +20,9 @@
 #define ID_TRAY_SKIN 1007
 #define ID_TRAY_HIDE_CATS 1008
 #define ID_TRAY_TOGGLE_HUD 1009
-#define ID_TRAY_EXIT 1010
+#define ID_TRAY_AUTOSTART 1010
+#define ID_TRAY_UPDATE 1011
+#define ID_TRAY_EXIT 1012
 
 struct WindowBox
 {
@@ -59,11 +59,12 @@ using CatList = std::vector<Cat>;
 
 struct Yarn
 {
-    bool active = false;
     float x = 0.0f, y = 0.0f;
     float velX = 0.0f, velY = 0.0f;
     int size = 32;
 };
+
+using YarnList = std::vector<Yarn>;
 
 struct AppConfig
 {
@@ -165,7 +166,7 @@ LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         AppendMenuA(hMenu, MF_STRING, ID_TRAY_REM_CAT, "Remove Cat (-)");
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
         AppendMenuA(hMenu, MF_STRING, ID_TRAY_STEAL, "Toggle Steal Cursor (1)");
-        AppendMenuA(hMenu, MF_STRING, ID_TRAY_YARN, "Toggle Yarn Ball (2)");
+        AppendMenuA(hMenu, MF_STRING, ID_TRAY_YARN, "Toggle Yarn Balls (2)");
         AppendMenuA(hMenu, MF_STRING, ID_TRAY_AUTO_LIFE, "Toggle Autonomous Life (3)");
         AppendMenuA(hMenu, MF_STRING, ID_TRAY_SURFACE, "Toggle Surface Climb (4)");
         AppendMenuA(hMenu, MF_STRING, ID_TRAY_SKIN, "Switch Skin (5)");
@@ -185,7 +186,6 @@ LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     }
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
-
 int main()
 {
     SetProcessDPIAware();
@@ -195,7 +195,6 @@ int main()
     std::string dir(exePath);
     SetCurrentDirectoryA(dir.substr(0, dir.find_last_of("\\/")).c_str());
 
-    // Включаем автозапуск по умолчанию при первом запуске и проверяем обновления на GitHub
     if (!AppSystem::isAutoStartEnabled())
         AppSystem::setAutoStart(true);
     if (AppSystem::checkAndInstallUpdate(true))
@@ -211,7 +210,7 @@ int main()
     HWND trayHwnd = CreateWindowA("DesktopCatsTrayClass", "DesktopCatsTray", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, trayWc.hInstance, NULL);
 
     NOTIFYICONDATAA nid = {sizeof(NOTIFYICONDATAA), trayHwnd, 1, NIF_ICON | NIF_MESSAGE | NIF_TIP, WM_TRAYICON, LoadIconA(NULL, MAKEINTRESOURCEA(32512))};
-    strcpy_s(nid.szTip, "Desktop Cats (Right-click for menu)");
+    strcpy_s(nid.szTip, ("Desktop Cats v" + CURRENT_VERSION).c_str());
     Shell_NotifyIconA(NIM_ADD, &nid);
 
     std::random_device rd;
@@ -236,12 +235,23 @@ int main()
     }
 
     int animTimer = 0, thiefCatIdx = -1, playDir = 1, playTimer = 0, draggedCatIdx = -1, mouseIdleFrames = 0, alphaHoldTimer = 0;
-    bool followMouse = true, autonomousLife = false, isHidden = false, stealCursorMode = false, currentClickThrough = true, screenClearedWhileHidden = false;
+    bool followMouse = true, autonomousLife = false, isHidden = false, stealCursorMode = false, yarnMode = false, currentClickThrough = true, screenClearedWhileHidden = false;
     bool hideComboTrig = false, scaleUpTrig = false, scaleDownTrig = false, addCatTrig = false, remCatTrig = false;
     bool sitTrig = false, hudToggleTrig = false, stealTrig = false, yarnTrig = false, autoLifeTrig = false, surfaceTrig = false, skinTrig = false;
     float dragOffsetX = 0.0f, dragOffsetY = 0.0f;
     POINT lastSetMousePos = {-1, -1}, dragStartMouse = {0, 0}, prevMouse = screen.getMousePos();
-    Yarn yarn;
+    YarnList yarns;
+
+    auto spawnYarnForIndex = [&](size_t idx) -> Yarn
+    {
+        Yarn y;
+        y.size = std::max(24, scale * 7);
+        y.x = std::max(40.0f, std::min((float)(screen.getWidth() - y.size - 40), cats[idx].x + (rng() % 120 - 60)));
+        y.y = 30.0f + (idx % 3) * 25.0f;
+        y.velX = (rng() % 2 == 0 ? 1.0f : -1.0f) * (4.0f + (rng() % 5));
+        y.velY = 0.0f;
+        return y;
+    };
 
     auto addOneCat = [&]()
     {
@@ -255,6 +265,8 @@ int main()
         newCat.currentPlatform = {nullptr, -500, screen.getWidth() + 500, floorY, screen.getHeight() + 500, true};
         newCat.autoTargetX = (float)(100 + rng() % (screen.getWidth() - 200));
         cats.push_back(newCat);
+        if (yarnMode)
+            yarns.push_back(spawnYarnForIndex(cats.size() - 1));
         cfg.catCount = (int)cats.size();
         saveConfig(cfg);
     };
@@ -264,6 +276,8 @@ int main()
         if (cats.size() <= 1)
             return;
         cats.pop_back();
+        if (!yarns.empty())
+            yarns.pop_back();
         if (thiefCatIdx >= (int)cats.size())
             thiefCatIdx = -1;
         if (draggedCatIdx >= (int)cats.size())
@@ -274,17 +288,16 @@ int main()
 
     auto toggleYarn = [&]()
     {
-        yarn.active = !yarn.active;
-        if (yarn.active)
+        yarnMode = !yarnMode;
+        yarns.clear();
+        if (yarnMode)
         {
-            yarn.size = std::max(24, scale * 7);
-            yarn.x = screen.getWidth() / 2.0f;
-            yarn.y = 40.0f;
-            yarn.velX = (rng() % 2 == 0 ? 1.0f : -1.0f) * 6.0f;
-            yarn.velY = 0.0f;
             followMouse = true;
-            for (auto &c : cats)
-                c.isSleeping = false;
+            for (size_t i = 0; i < cats.size(); ++i)
+            {
+                cats[i].isSleeping = false;
+                yarns.push_back(spawnYarnForIndex(i));
+            }
         }
     };
 
@@ -313,6 +326,7 @@ int main()
             }
         }
     };
+
     while (screen.update(60))
     {
         if (g_trayCommand != 0)
@@ -374,9 +388,11 @@ int main()
                     break;
             }
         }
+
         bool ctrlAltA = screen.isKeyDown(VK_CONTROL) && screen.isKeyDown(VK_MENU) && screen.isKeyDown('A');
         if (ctrlAltA && screen.isKeyDown(VK_END))
             break;
+
         bool hideNow = ctrlAltA && screen.isKeyDown('E');
         if (hideNow && !hideComboTrig)
         {
@@ -385,6 +401,7 @@ int main()
         }
         if (!hideNow)
             hideComboTrig = false;
+
         bool hudNow = ctrlAltA && screen.isKeyDown('H');
         if (hudNow && !hudToggleTrig)
         {
@@ -395,6 +412,7 @@ int main()
         }
         if (!hudNow)
             hudToggleTrig = false;
+
         bool stealNow = ctrlAltA && (screen.isKeyDown('1') || screen.isKeyDown(VK_NUMPAD1));
         if (stealNow && !stealTrig && !isHidden)
         {
@@ -409,6 +427,7 @@ int main()
         }
         if (!stealNow)
             stealTrig = false;
+
         bool yarnNow = ctrlAltA && (screen.isKeyDown('2') || screen.isKeyDown(VK_NUMPAD2));
         if (yarnNow && !yarnTrig && !isHidden)
         {
@@ -417,6 +436,7 @@ int main()
         }
         if (!yarnNow)
             yarnTrig = false;
+
         bool autoNow = ctrlAltA && (screen.isKeyDown('3') || screen.isKeyDown(VK_NUMPAD3));
         if (autoNow && !autoLifeTrig && !isHidden)
         {
@@ -435,6 +455,7 @@ int main()
         }
         if (!autoNow)
             autoLifeTrig = false;
+
         bool surfNow = ctrlAltA && (screen.isKeyDown('4') || screen.isKeyDown(VK_NUMPAD4));
         if (surfNow && !surfaceTrig)
         {
@@ -451,6 +472,7 @@ int main()
         }
         if (!surfNow)
             surfaceTrig = false;
+
         bool skinNow = ctrlAltA && (screen.isKeyDown('5') || screen.isKeyDown(VK_NUMPAD5));
         if (skinNow && !skinTrig)
         {
@@ -461,6 +483,7 @@ int main()
         }
         if (!skinNow)
             skinTrig = false;
+
         bool plusNow = ctrlAltA && (screen.isKeyDown(VK_OEM_PLUS) || screen.isKeyDown(VK_ADD));
         bool minusNow = ctrlAltA && (screen.isKeyDown(VK_OEM_MINUS) || screen.isKeyDown(VK_SUBTRACT));
         if (plusNow || minusNow)
@@ -475,13 +498,15 @@ int main()
         }
         else
             alphaHoldTimer = 0;
+
         bool upNow = ctrlAltA && screen.isKeyDown(VK_UP);
         if (upNow && !scaleUpTrig && scale < 10)
         {
             int oldSize = catSize;
             scale++;
             catSize = 16 * scale;
-            yarn.size = std::max(24, scale * 7);
+            for (auto &y : yarns)
+                y.size = std::max(24, scale * 7);
             for (auto &c : cats)
             {
                 c.y = (c.y + oldSize) - catSize;
@@ -493,13 +518,15 @@ int main()
         }
         if (!upNow)
             scaleUpTrig = false;
+
         bool downNow = ctrlAltA && screen.isKeyDown(VK_DOWN);
         if (downNow && !scaleDownTrig && scale > 2)
         {
             int oldSize = catSize;
             scale--;
             catSize = 16 * scale;
-            yarn.size = std::max(24, scale * 7);
+            for (auto &y : yarns)
+                y.size = std::max(24, scale * 7);
             for (auto &c : cats)
             {
                 c.y = (c.y + oldSize) - catSize;
@@ -608,47 +635,56 @@ int main()
         if (!currentClickThrough)
             screen.setClickThrough(true);
         BoxList boxes = getWindowBoxes(screen.getWidth(), screen.getHeight());
-        if (yarn.active && !isHidden)
+        // Физика всех клубков ниток (по одному на каждого котика)
+        if (yarnMode && !isHidden)
         {
-            float prevYarnBottom = yarn.y + yarn.size;
-            yarn.x += yarn.velX;
-            yarn.y += yarn.velY;
-            yarn.velY = std::min(18.0f, yarn.velY + 0.7f);
-            yarn.velX *= 0.992f;
-            if (yarn.x < 5.0f)
+            while (yarns.size() < cats.size())
+                yarns.push_back(spawnYarnForIndex(yarns.size()));
+            while (yarns.size() > cats.size())
+                yarns.pop_back();
+            for (size_t yi = 0; yi < yarns.size(); ++yi)
             {
-                yarn.x = 5.0f;
-                yarn.velX = std::abs(yarn.velX) * 0.8f;
-            }
-            if (yarn.x + yarn.size > screen.getWidth() - 5.0f)
-            {
-                yarn.x = (float)(screen.getWidth() - yarn.size - 5);
-                yarn.velX = -std::abs(yarn.velX) * 0.8f;
-            }
-            float yarnCenterX = yarn.x + yarn.size / 2.0f, newYarnBottom = yarn.y + yarn.size;
-            for (const auto &b : boxes)
-            {
-                if (yarnCenterX >= b.left && yarnCenterX <= b.right && prevYarnBottom <= b.top + 14 && newYarnBottom >= b.top && yarn.velY >= 0)
+                Yarn &y = yarns[yi];
+                float prevYarnBottom = y.y + y.size;
+                y.x += y.velX;
+                y.y += y.velY;
+                y.velY = std::min(18.0f, y.velY + 0.7f);
+                y.velX *= 0.992f;
+                if (y.x < 5.0f)
                 {
-                    if (!b.isFloor && !isWindowPhysicallyAt(b.hwnd, (int)yarnCenterX, b.top + 5))
-                        continue;
-                    yarn.y = (float)(b.top - yarn.size);
-                    yarn.velY = (yarn.velY > 3.0f) ? -yarn.velY * 0.55f : 0.0f;
-                    break;
+                    y.x = 5.0f;
+                    y.velX = std::abs(y.velX) * 0.8f;
                 }
-            }
-            for (size_t i = 0; i < cats.size(); ++i)
-            {
-                if ((int)i == draggedCatIdx)
-                    continue;
-                float cx = cats[i].x + catSize / 2.0f, cy = cats[i].y + catSize / 2.0f;
-                if (std::abs(cx - yarnCenterX) < (catSize + yarn.size) * 0.45f && std::abs(cy - (yarn.y + yarn.size / 2.0f)) < (catSize + yarn.size) * 0.45f)
+                if (y.x + y.size > screen.getWidth() - 5.0f)
                 {
-                    yarn.velX = ((yarnCenterX >= cx) ? 1.0f : -1.0f) * (7.0f + (rng() % 6));
-                    yarn.velY = -6.0f - (rng() % 5);
-                    cats[i].isSleeping = false;
-                    if (rng() % 4 == 0)
-                        cats[i].loveTimer = 35;
+                    y.x = (float)(screen.getWidth() - y.size - 5);
+                    y.velX = -std::abs(y.velX) * 0.8f;
+                }
+                float yarnCenterX = y.x + y.size / 2.0f, newYarnBottom = y.y + y.size;
+                for (const auto &b : boxes)
+                {
+                    if (yarnCenterX >= b.left && yarnCenterX <= b.right && prevYarnBottom <= b.top + 14 && newYarnBottom >= b.top && y.velY >= 0)
+                    {
+                        if (!b.isFloor && !isWindowPhysicallyAt(b.hwnd, (int)yarnCenterX, b.top + 5))
+                            continue;
+                        y.y = (float)(b.top - y.size);
+                        y.velY = (y.velY > 3.0f) ? -y.velY * 0.55f : 0.0f;
+                        break;
+                    }
+                }
+                for (size_t i = 0; i < cats.size(); ++i)
+                {
+                    if ((int)i == draggedCatIdx)
+                        continue;
+                    float cx = cats[i].x + catSize / 2.0f, cy = cats[i].y + catSize / 2.0f;
+                    if (std::abs(cx - yarnCenterX) < (catSize + y.size) * 0.45f && std::abs(cy - (y.y + y.size / 2.0f)) < (catSize + y.size) * 0.45f)
+                    {
+                        y.velX = ((yarnCenterX >= cx) ? 1.0f : -1.0f) * (7.0f + (rng() % 6));
+                        y.velY = -6.0f - (rng() % 5);
+                        cats[i].isSleeping = false;
+                        if (rng() % 4 == 0)
+                            cats[i].loveTimer = 35;
+                    }
                 }
             }
         }
@@ -704,7 +740,7 @@ int main()
         }
         else
             draggedCatIdx = -1;
-        if (stealCursorMode && !isHidden && followMouse && !yarn.active && draggedCatIdx == -1)
+        if (stealCursorMode && !isHidden && followMouse && !yarnMode && draggedCatIdx == -1)
         {
             if (thiefCatIdx >= 0 && thiefCatIdx < (int)cats.size() && lastSetMousePos.x != -1 &&
                 (std::abs(mouse.x - lastSetMousePos.x) > 45 || std::abs(mouse.y - lastSetMousePos.y) > 45))
@@ -824,10 +860,11 @@ int main()
             float catCenterX = c.x + catSize / 2.0f, catBottomY = c.y + catSize;
             float goalX = (float)mouse.x, goalY = (float)mouse.y;
             bool activeChase = followMouse;
-            if (yarn.active)
+            // Каждый котик гонится за СВОИМ клубком yarns[i]!
+            if (yarnMode && i < yarns.size())
             {
-                goalX = yarn.x + yarn.size / 2.0f;
-                goalY = yarn.y + yarn.size;
+                goalX = yarns[i].x + yarns[i].size / 2.0f;
+                goalY = yarns[i].y + yarns[i].size;
                 activeChase = true;
                 c.isSleeping = false;
             }
@@ -877,7 +914,7 @@ int main()
                 continue;
             }
             float distYToGoal = goalY - catBottomY;
-            float formationOffset = (cats.size() > 1 && !yarn.active && !autonomousLife) ? (float(i) - float(cats.size() - 1) / 2.0f) * 4.0f : 0.0f;
+            float formationOffset = (cats.size() > 1 && !yarnMode && !autonomousLife) ? (float(i) - float(cats.size() - 1) / 2.0f) * 4.0f : 0.0f;
             float targetX = goalX + formationOffset;
             bool headingToWall = false;
             if (activeChase && distYToGoal < -35.0f)
@@ -1237,9 +1274,13 @@ int main()
             screen.setClickThrough(false);
         screen.clear();
         const CatSkinSet &activeSkin = getSkinSet(currentSkinIdx);
-        if (yarn.active && !isHidden)
+        if (yarnMode && !isHidden)
         {
-            drawCatSprite(screen, (int)yarn.x, (int)yarn.y, std::max(2, yarn.size / 8), ((int)(yarn.x / 10) % 2 == 0), CatSprites::YarnBall, cats[0].palette, 255);
+            for (size_t yi = 0; yi < yarns.size(); ++yi)
+            {
+                const Yarn &y = yarns[yi];
+                drawCatSprite(screen, (int)y.x, (int)y.y, std::max(2, y.size / 8), ((int)(y.x / 10) % 2 == 0), CatSprites::YarnBall, cats[yi % cats.size()].palette, 255);
+            }
         }
         for (size_t i = 0; i < cats.size(); ++i)
         {
@@ -1274,8 +1315,8 @@ int main()
         }
         if (!isHidden && showHud)
         {
-            std::string m1 = stealCursorMode ? "ON" : "OFF", m2 = yarn.active ? "ON" : "OFF", m3 = autonomousLife ? "ON" : "OFF", m4 = allowSurfaceClimb ? "ON" : "OFF";
-            std::string hud = "[Ctrl+Alt+A] 1:Steal(" + m1 + ") 2:Yarn(" + m2 + ") 3:Auto(" + m3 + ") 4:Claws(" + m4 + ") 5:Skin(" + activeSkin.skinName + ") | Arrows | E:Hide | S:Sit | H:HUD | End:Exit";
+            std::string m1 = stealCursorMode ? "ON" : "OFF", m2 = yarnMode ? "ON" : "OFF", m3 = autonomousLife ? "ON" : "OFF", m4 = allowSurfaceClimb ? "ON" : "OFF";
+            std::string hud = "[Ctrl+Alt+A] 1:Steal(" + m1 + ") 2:Yarns(" + m2 + ") 3:Auto(" + m3 + ") 4:Claws(" + m4 + ") 5:Skin(" + activeSkin.skinName + ") | Arrows | E:Hide | S:Sit | H:HUD | End:Exit";
             screen.drawText(15, screen.getHeight() - 75, hud, 210, 215, 230, 14, 190);
         }
         screen.present();
