@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <algorithm>
 
-const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/cats/main/app/";
+const std::string GITHUB_RAW_BASE = "https://raw.githubusercontent.com/iillkuuuu/Desktop_Cats/main/app/";
 const std::string CURRENT_VERSION = "2.0";
 
 namespace AppSystem
