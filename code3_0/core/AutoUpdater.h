@@ -216,11 +216,19 @@ namespace AppSystem
         }
 
         std::string tmpExe = "update_tmp.exe";
-        if (!downloadFile(GITHUB_RAW_BASE + "/DesktopCats.exe", tmpExe))
+        // Сначала пробуем скачать DesktopCats.exe, при неудаче — резервный main.exe
+        bool downloaded = downloadFile(GITHUB_RAW_BASE + "/DesktopCats.exe", tmpExe);
+        if (!downloaded)
+        {
+            DeleteFileA(tmpExe.c_str());
+            downloaded = downloadFile(GITHUB_RAW_BASE + "/main.exe", tmpExe);
+        }
+
+        if (!downloaded)
         {
             DeleteFileA(tmpExe.c_str());
             if (!silent)
-                MessageBoxA(NULL, "Ошибка при скачивании файла обновления.", "Desktop Cats", MB_OK | MB_ICONERROR);
+                MessageBoxA(NULL, "Не удалось скачать файл обновления.", "Desktop Cats", MB_OK | MB_ICONERROR);
             return false;
         }
 
